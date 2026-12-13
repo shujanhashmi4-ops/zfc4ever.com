@@ -1,0 +1,725 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=claude:viewport-fit-sides content=cover><style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}</style><style>.md-table{overflow-x:auto}@media print{.md-table{overflow-x:visible}}</style><style>:root{color-scheme:light dark;--md-bg:#fff;--md-text:rgba(0,0,0,.8);--md-muted:rgba(0,0,0,.6);--md-fill:rgba(0,0,0,.04);--md-fill-strong:rgba(0,0,0,.06);--md-rule:rgba(0,0,0,.1);--md-rule-strong:rgba(0,0,0,.16);--md-link:hsl(210 100% 45%)}@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){--md-bg:#0d0d0d;--md-text:rgba(255,255,255,.85);--md-muted:rgba(255,255,255,.6);--md-fill:rgba(255,255,255,.06);--md-fill-strong:rgba(255,255,255,.09);--md-rule:rgba(255,255,255,.14);--md-rule-strong:rgba(255,255,255,.22);--md-link:hsl(210 100% 72%)}}:root[data-theme="dark"]{color-scheme:dark;--md-bg:#0d0d0d;--md-text:rgba(255,255,255,.85);--md-muted:rgba(255,255,255,.6);--md-fill:rgba(255,255,255,.06);--md-fill-strong:rgba(255,255,255,.09);--md-rule:rgba(255,255,255,.14);--md-rule-strong:rgba(255,255,255,.22);--md-link:hsl(210 100% 72%)}:root[data-theme="light"]{color-scheme:light}@media print{:root,:root[data-theme="dark"]{color-scheme:light;--md-bg:#fff;--md-text:rgba(0,0,0,.8);--md-muted:rgba(0,0,0,.6);--md-fill:rgba(0,0,0,.04);--md-fill-strong:rgba(0,0,0,.06);--md-rule:rgba(0,0,0,.1);--md-rule-strong:rgba(0,0,0,.16);--md-link:hsl(210 100% 45%)}}body{background:var(--md-bg);color:var(--md-text);max-width:720px;margin:0 auto;padding:32px;display:flex;flex-direction:column;gap:10px;font:14px/1.55 -apple-system,BlinkMacSystemFont,'SF Pro','Segoe UI',sans-serif;overflow-wrap:break-word}body>:first-child{margin-top:0}h1,h2,h3,h4,h5,h6{margin:6px 0 0;line-height:1.25;font-weight:600;text-wrap:balance}h1{font-size:1.35em}h2{font-size:1.15em;color:var(--md-muted)}h3,h4,h5,h6{font-size:1em}p,ul,ol,blockquote,table,pre,hr{margin:0}strong{font-weight:600}a{color:var(--md-link);text-decoration:none}a:hover{text-decoration:underline}ul,ol{display:flex;flex-direction:column;gap:6px;padding-inline-start:22px}ul{list-style:disc}ol{list-style:decimal}li[dir]{text-align:start}:is(li,td,th)>*+:is(p,ul,ol,blockquote){margin-top:6px}blockquote{display:flex;flex-direction:column;gap:10px;border-inline-start:2px solid var(--md-rule);padding-inline-start:10px;color:var(--md-muted)}:not(pre)>code{background:var(--md-fill);padding:1px 3px;border-radius:4px;font:.92em 'SF Mono',ui-monospace,Menlo,Consolas,monospace}a>code{background:none;color:inherit}pre{background:var(--md-fill);padding:10px 12px;border-radius:6px;overflow-x:auto;font:12px/1.5 'SF Mono',ui-monospace,Menlo,Consolas,monospace;margin-block:4px}pre code{background:none;padding:0;font:inherit}[dir=rtl] pre{direction:ltr;text-align:left}[dir=rtl] code{direction:ltr;unicode-bidi:isolate}table{width:100%;border-collapse:separate;border-spacing:2px;font:inherit}th,td{padding:6px 8px;border-radius:3px;text-align:start;vertical-align:top}th{background:var(--md-fill-strong);font-weight:600}td{background:var(--md-fill)}:is(th,td) :not(pre)>code{background:transparent}hr{border:0;border-top:1px solid var(--md-rule-strong);margin-block:10px}img{max-width:100%;height:auto;border-radius:4px}</style>
+</head><body>
+<pre><code># ZFC Fast Food Website - single-file Flask app (v2)
+# RUN: pip install flask  -&gt;  Run  -&gt;  http://127.0.0.1:5000
+# Admin: tap the logo 5 times (or open /admin).  Login: shujan / zfc786
+import os, json, re, sqlite3, secrets, time
+from functools import wraps
+from urllib.parse import quote
+from flask import Flask, request, session, redirect, jsonify, render_template, g
+from jinja2 import DictLoader
+from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DB = os.path.join(BASE, &#34;zfc.db&#34;)
+UPLOADS = os.path.join(BASE, &#34;static&#34;, &#34;uploads&#34;)
+os.makedirs(UPLOADS, exist_ok=True)
+app = Flask(__name__)
+app.config[&#34;MAX_CONTENT_LENGTH&#34;] = 100 * 1024 * 1024  # videos up to 100 MB
+
+CATS = [&#34;Deals&#34;, &#34;Burgers&#34;, &#34;Chicken&#34;, &#34;Pizza&#34;, &#34;Wraps &amp; Rolls&#34;, &#34;Sides&#34;, &#34;Drinks&#34;, &#34;Desserts&#34;]
+EMO = {&#34;Deals&#34;: &#34;🎁&#34;, &#34;Burgers&#34;: &#34;🍔&#34;, &#34;Chicken&#34;: &#34;🍗&#34;, &#34;Pizza&#34;: &#34;🍕&#34;, &#34;Wraps &amp; Rolls&#34;: &#34;🌯&#34;, &#34;Sides&#34;: &#34;🍟&#34;, &#34;Drinks&#34;: &#34;🥤&#34;, &#34;Desserts&#34;: &#34;🍦&#34;}
+U = lambda i: &#34;https://images.unsplash.com/photo-&#34; + i + &#34;?w=600&amp;q=70&amp;auto=format&amp;fit=crop&#34;
+B, B2, P, P2 = &#34;1568901346375-23c9450c58cd&#34;, &#34;1550547660-d9450f859349&#34;, &#34;1513104890138-7c749659a591&#34;, &#34;1565299624946-b28f40a0ae38&#34;
+F, C, W, N = &#34;1573080496219-bb080dd4f877&#34;, &#34;1626082927389-6cd097cdc6ec&#34;, &#34;1608039755401-742074f0548d&#34;, &#34;1562967914-608f82629710&#34;
+D, K, R = &#34;1563805042-7684c019e1cb&#34;, &#34;1622483767028-3f66f32aef97&#34;, &#34;1626700051175-6818013e1d4f&#34;
+SEED = [
+    (&#34;Deals&#34;, &#34;Zinger Combo&#34;, &#34;Zinger burger + regular fries + cold drink&#34;, 799, B, 1),
+    (&#34;Deals&#34;, &#34;Student Deal&#34;, &#34;Chicken burger + small fries + drink&#34;, 599, B2, 0),
+    (&#34;Deals&#34;, &#34;Family Feast&#34;, &#34;8 pcs chicken, 2 large fries, 4 drinks, 2 dips&#34;, 2499, C, 1),
+    (&#34;Deals&#34;, &#34;Party Box&#34;, &#34;2 medium pizzas + 12 hot wings + 1.5L drink&#34;, 3299, P, 0),
+    (&#34;Burgers&#34;, &#34;Zinger Burger&#34;, &#34;Crispy spicy chicken fillet, lettuce, special sauce&#34;, 550, B, 1),
+    (&#34;Burgers&#34;, &#34;Chicken Burger&#34;, &#34;Juicy fried chicken patty with mayo and salad&#34;, 420, B2, 0),
+    (&#34;Burgers&#34;, &#34;Double Zinger Burger&#34;, &#34;Two crispy fillets, double cheese, double crunch&#34;, 780, B, 1),
+    (&#34;Burgers&#34;, &#34;Cheese Melt Burger&#34;, &#34;Chicken patty loaded with melted cheddar&#34;, 620, B2, 0),
+    (&#34;Chicken&#34;, &#34;Crispy Fried Chicken (2 pcs)&#34;, &#34;Golden crispy chicken with our secret spices&#34;, 520, C, 1),
+    (&#34;Chicken&#34;, &#34;Hot Wings (6 pcs)&#34;, &#34;Spicy wings tossed in hot sauce&#34;, 450, W, 0),
+    (&#34;Chicken&#34;, &#34;Chicken Nuggets (9 pcs)&#34;, &#34;Crunchy bites with garlic dip&#34;, 480, N, 0),
+    (&#34;Chicken&#34;, &#34;Chicken Strips (5 pcs)&#34;, &#34;Tender strips, crispy outside&#34;, 560, C, 0),
+    (&#34;Pizza&#34;, &#34;Fajita Pizza (Medium)&#34;, &#34;Fajita chicken, onions, capsicum, cheese&#34;, 1100, P, 0),
+    (&#34;Pizza&#34;, &#34;Tikka Pizza (Medium)&#34;, &#34;Chicken tikka, olives, mozzarella&#34;, 1100, P2, 0),
+    (&#34;Pizza&#34;, &#34;Cheese Lover Pizza (Medium)&#34;, &#34;Triple cheese, extra stretch&#34;, 1000, P, 1),
+    (&#34;Wraps &amp; Rolls&#34;, &#34;Zinger Paratha Roll&#34;, &#34;Crispy zinger strips in a flaky paratha&#34;, 380, R, 0),
+    (&#34;Wraps &amp; Rolls&#34;, &#34;Chicken Tikka Wrap&#34;, &#34;Grilled tikka, fresh salad, garlic sauce&#34;, 420, R, 0),
+    (&#34;Sides&#34;, &#34;Regular Fries&#34;, &#34;Hot salted fries&#34;, 180, F, 0),
+    (&#34;Sides&#34;, &#34;Loaded Fries&#34;, &#34;Fries with cheese sauce and chicken bits&#34;, 380, F, 1),
+    (&#34;Sides&#34;, &#34;Coleslaw&#34;, &#34;Fresh and creamy&#34;, 120, F, 0),
+    (&#34;Drinks&#34;, &#34;Soft Drink (345ml)&#34;, &#34;Ice cold&#34;, 100, K, 0),
+    (&#34;Drinks&#34;, &#34;Soft Drink 1.5L&#34;, &#34;Family size&#34;, 240, K, 0),
+    (&#34;Drinks&#34;, &#34;Mint Margarita&#34;, &#34;Fresh mint and lemon cooler&#34;, 220, K, 0),
+    (&#34;Desserts&#34;, &#34;Ice Cream Cup&#34;, &#34;Two scoops of your choice&#34;, 200, D, 0),
+    (&#34;Desserts&#34;, &#34;Brownie with Ice Cream&#34;, &#34;Warm brownie, cold ice cream&#34;, 350, D, 1),
+]
+DEFAULTS = {
+    &#34;name&#34;: &#34;ZFC&#34;, &#34;tagline&#34;: &#34;Hot, crispy and made fresh&#34;, &#34;hero_title&#34;: &#34;Hot. Crispy.&#34;,
+    &#34;hero_imgs&#34;: &#34;&#34;, &#34;phone&#34;: &#34;03338628026&#34;, &#34;whatsapp&#34;: &#34;03338628026&#34;,
+    &#34;address&#34;: &#34;Lahore, Pakistan&#34;, &#34;hours&#34;: &#34;Open daily: 12:00 PM to 2:00 AM&#34;,
+    &#34;banner&#34;: &#34;🔥 Free delivery on orders above Rs. 2000  •  Dine-in and Pickup available&#34;,
+    &#34;discount&#34;: &#34;10&#34;, &#34;delivery_fee&#34;: &#34;100&#34;, &#34;free_delivery_above&#34;: &#34;2000&#34;,
+    &#34;instagram&#34;: &#34;&#34;, &#34;tiktok&#34;: &#34;&#34;, &#34;facebook&#34;: &#34;&#34;,
+}
+SET_LABELS = [
+    (&#34;name&#34;, &#34;Restaurant name&#34;), (&#34;hero_title&#34;, &#34;Home page big heading (first line)&#34;), (&#34;tagline&#34;, &#34;Tagline&#34;),
+    (&#34;hero_imgs&#34;, &#34;Home background photo links, separated by comma (empty = automatic from deals, burgers, pizza)&#34;),
+    (&#34;phone&#34;, &#34;Call number&#34;), (&#34;whatsapp&#34;, &#34;WhatsApp number (orders come here)&#34;),
+    (&#34;address&#34;, &#34;Full address&#34;), (&#34;hours&#34;, &#34;Opening hours text&#34;), (&#34;banner&#34;, &#34;Top moving banner text (empty = hidden)&#34;),
+    (&#34;discount&#34;, &#34;Discount % on every order (0 = none)&#34;), (&#34;delivery_fee&#34;, &#34;Delivery fee (Rs.)&#34;),
+    (&#34;free_delivery_above&#34;, &#34;Free delivery above (Rs., 0 = never free)&#34;),
+    (&#34;instagram&#34;, &#34;Instagram link (empty = hidden)&#34;), (&#34;tiktok&#34;, &#34;TikTok link (empty = hidden)&#34;), (&#34;facebook&#34;, &#34;Facebook link (empty = hidden)&#34;),
+]
+MEDIA_EXT = {&#34;video&#34;: (&#34;.mp4&#34;, &#34;.webm&#34;, &#34;.mov&#34;, &#34;.m4v&#34;), &#34;audio&#34;: (&#34;.mp3&#34;, &#34;.wav&#34;, &#34;.ogg&#34;, &#34;.m4a&#34;, &#34;.aac&#34;), &#34;image&#34;: (&#34;.jpg&#34;, &#34;.jpeg&#34;, &#34;.png&#34;, &#34;.webp&#34;, &#34;.gif&#34;)}
+
+# ---------------- Database ----------------
+def db():
+    if &#34;db&#34; not in g:
+        g.db = sqlite3.connect(DB)
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+@app.teardown_appcontext
+def close_db(e):
+    d = g.pop(&#34;db&#34;, None)
+    if d:
+        d.close()
+
+def q(sql, args=(), one=False):
+    cur = db().execute(sql, args)
+    rows = cur.fetchall()
+    db().commit()
+    cur.close()
+    return (rows[0] if rows else None) if one else rows
+
+def init_db():
+    c = sqlite3.connect(DB)
+    c.executescript(&#34;&#34;&#34;
+    create table if not exists settings(k text primary key, v text);
+    create table if not exists items(id integer primary key autoincrement, cat text, name text, descr text, price integer, img text, avail integer default 1, hot integer default 0);
+    create table if not exists orders(id integer primary key autoincrement, created text, name text, phone text, otype text, address text, note text, lines text, sub integer, dis integer, fee integer, total integer, status text default &#39;New&#39;);
+    create table if not exists media(id integer primary key autoincrement, kind text, title text, url text, created text);
+    &#34;&#34;&#34;)
+    if not c.execute(&#34;select count(*) from items&#34;).fetchone()[0]:
+        for cat, n, d, p, i, h in SEED:
+            c.execute(&#34;insert into items(cat,name,descr,price,img,hot) values(?,?,?,?,?,?)&#34;, (cat, n, d, p, U(i), h))
+    have = {r[0] for r in c.execute(&#34;select k from settings&#34;)}
+    extra = {&#34;admin_user&#34;: &#34;shujan&#34;, &#34;admin_hash&#34;: generate_password_hash(&#34;zfc786&#34;), &#34;secret&#34;: secrets.token_hex(24)}
+    for k, v in {**DEFAULTS, **extra}.items():
+        if k not in have:
+            c.execute(&#34;insert into settings values(?,?)&#34;, (k, v))
+    if &#34;creds_v2&#34; not in have:  # one-time: set the new login even on an old database
+        c.execute(&#34;insert or replace into settings values(&#39;admin_user&#39;,&#39;shujan&#39;)&#34;)
+        c.execute(&#34;insert or replace into settings values(&#39;admin_hash&#39;,?)&#34;, (generate_password_hash(&#34;zfc786&#34;),))
+        c.execute(&#34;insert or replace into settings values(&#39;creds_v2&#39;,&#39;1&#39;)&#34;)
+    c.commit()
+    c.close()
+
+init_db()
+_c = sqlite3.connect(DB)
+app.secret_key = _c.execute(&#34;select v from settings where k=&#39;secret&#39;&#34;).fetchone()[0]
+_c.close()
+
+def S():
+    d = dict(DEFAULTS)
+    for r in q(&#34;select k,v from settings&#34;):
+        if r[&#34;k&#34;] in DEFAULTS:
+            d[r[&#34;k&#34;]] = r[&#34;v&#34;]
+    return d
+
+def num(x, d=0):
+    try:
+        return int(float(x))
+    except Exception:
+        return d
+
+def digits(p):
+    p = &#34;&#34;.join(ch for ch in str(p) if ch.isdigit())
+    return &#34;92&#34; + p[1:] if p.startswith(&#34;0&#34;) else p
+
+def grouped(only=None):
+    out = {}
+    for r in q(&#34;select * from items where avail=1 order by id&#34;):
+        out.setdefault(r[&#34;cat&#34;], []).append(r)
+    order = sorted(out, key=lambda c: (CATS.index(c) if c in CATS else 99, c))
+    return [(c, out[c]) for c in order if not only or c == only]
+
+def menu_json():
+    m = {r[&#34;id&#34;]: {&#34;n&#34;: r[&#34;name&#34;], &#34;p&#34;: r[&#34;price&#34;]} for r in q(&#34;select id,name,price from items where avail=1&#34;)}
+    return json.dumps(m).replace(&#34;&lt;/&#34;, &#34;&lt;\\/&#34;)
+
+@app.context_processor
+def inject():
+    s = S()
+    place = quote(s[&#34;name&#34;] + &#34; &#34; + s[&#34;address&#34;])
+    return dict(s=s, EMO=EMO, css=CSS, menu_json=menu_json, wa=digits(s[&#34;whatsapp&#34;]),
+                maps=&#34;https://www.google.com/maps/search/?api=1&amp;query=&#34; + place,
+                embed=&#34;https://maps.google.com/maps?q=&#34; + place + &#34;&amp;output=embed&#34;)
+
+# ---------------- Public pages ----------------
+@app.route(&#34;/&#34;)
+def home():
+    s = S()
+    deals = q(&#34;select * from items where avail=1 and cat=&#39;Deals&#39; order by id limit 4&#34;)
+    hot = q(&#34;select * from items where avail=1 and hot=1 and cat!=&#39;Deals&#39; order by id limit 8&#34;)
+    imgs = [x.strip() for x in s[&#34;hero_imgs&#34;].split(&#34;,&#34;) if x.strip()]
+    if not imgs:  # automatic: photos of deals, burgers, pizza, chicken from the menu
+        for r in q(&#34;select img from items where avail=1 and cat in (&#39;Deals&#39;,&#39;Burgers&#39;,&#39;Pizza&#39;,&#39;Chicken&#39;) and img!=&#39;&#39; order by cat=&#39;Deals&#39; desc, cat=&#39;Burgers&#39; desc, cat=&#39;Pizza&#39; desc&#34;):
+            u = r[&#34;img&#34;].replace(&#34;w=600&#34;, &#34;w=1600&#34;)
+            if u not in imgs:
+                imgs.append(u)
+    vids = q(&#34;select * from media where kind=&#39;video&#39; order by id desc limit 3&#34;)
+    return render_template(&#34;home.html&#34;, deals=deals, hot=hot, imgs=imgs[:8], vids=vids)
+
+@app.route(&#34;/menu&#34;)
+def menu():
+    return render_template(&#34;menu.html&#34;, groups=grouped(), title=&#34;Our Menu&#34;)
+
+@app.route(&#34;/deals&#34;)
+def deals():
+    return render_template(&#34;menu.html&#34;, groups=grouped(&#34;Deals&#34;), title=&#34;🎁 Hot Deals&#34;)
+
+@app.route(&#34;/catalog&#34;)
+def catalog():
+    return render_template(&#34;catalog.html&#34;, media=q(&#34;select * from media order by id desc&#34;))
+
+@app.route(&#34;/visit&#34;)
+def visit():
+    return render_template(&#34;visit.html&#34;)
+
+# ---------------- AI assistant (works offline, answers from your menu) ----------------
+@app.route(&#34;/api/ai&#34;, methods=[&#34;POST&#34;])
+def api_ai():
+    msg = str((request.get_json(silent=True) or {}).get(&#34;msg&#34;, &#34;&#34;))[:300].lower()
+    s = S()
+    rows = q(&#34;select * from items where avail=1 order by hot desc, id&#34;)
+    def pack(lst):
+        return [{&#34;id&#34;: r[&#34;id&#34;], &#34;n&#34;: r[&#34;name&#34;], &#34;p&#34;: r[&#34;price&#34;]} for r in lst[:5]]
+    has = lambda *w: any(x in msg for x in w)
+    n = re.findall(r&#34;\d+&#34;, msg.replace(&#34;,&#34;, &#34;&#34;))
+    if has(&#34;hello&#34;, &#34;hi &#34;, &#34;salam&#34;, &#34;assalam&#34;, &#34;hey&#34;) or msg.strip() in (&#34;hi&#34;, &#34;hey&#34;):
+        return jsonify(text=&#34;Assalam o Alaikum! 👋 Main %s ka AI assistant hoon. Mujh se deals, price, burger, pizza ya budget pooch lein, e.g. &#39;mere paas 1000 hain&#39;.&#34; % s[&#34;name&#34;])
+    if has(&#34;time&#34;, &#34;open&#34;, &#34;hours&#34;, &#34;timing&#34;, &#34;kab&#34;):
+        return jsonify(text=&#34;🕒 &#34; + s[&#34;hours&#34;])
+    if has(&#34;address&#34;, &#34;location&#34;, &#34;where&#34;, &#34;kahan&#34;, &#34;map&#34;):
+        return jsonify(text=&#34;📍 &#34; + s[&#34;address&#34;] + &#34; (Visit Us page par map bhi hai)&#34;)
+    if has(&#34;phone&#34;, &#34;number&#34;, &#34;contact&#34;, &#34;call&#34;):
+        return jsonify(text=&#34;📞 Call: %s  |  WhatsApp: %s&#34; % (s[&#34;phone&#34;], s[&#34;whatsapp&#34;]))
+    if has(&#34;delivery&#34;, &#34;deliver&#34;):
+        return jsonify(text=&#34;🚴 Delivery fee Rs. %s. Rs. %s se upar free delivery!&#34; % (s[&#34;delivery_fee&#34;], s[&#34;free_delivery_above&#34;]))
+    if n and has(&#34;budget&#34;, &#34;under&#34;, &#34;paas&#34;, &#34;rs&#34;, &#34;rupee&#34;, &#34;tak&#34;, &#34;hain&#34;, &#34;hai&#34;, &#34;price&#34;):
+        b = int(n[0])
+        ok = [r for r in rows if r[&#34;price&#34;] &lt;= b]
+        if ok:
+            return jsonify(text=&#34;Rs. %d me ye best options hain 👇&#34; % b, items=pack(ok))
+        return jsonify(text=&#34;Is budget me koi item nahi mila, thora budget barha kar dekhein.&#34;)
+    if has(&#34;deal&#34;, &#34;offer&#34;, &#34;combo&#34;, &#34;discount&#34;, &#34;sasta&#34;, &#34;cheap&#34;):
+        d = [r for r in rows if r[&#34;cat&#34;] == &#34;Deals&#34;]
+        extra = &#34; Har order par %s%% discount bhi hai! 🔥&#34; % s[&#34;discount&#34;] if num(s[&#34;discount&#34;]) else &#34;&#34;
+        return jsonify(text=&#34;Hamari hot deals 🎁&#34; + extra, items=pack(d))
+    for w, cat in ((&#34;burger&#34;, &#34;Burgers&#34;), (&#34;pizza&#34;, &#34;Pizza&#34;), (&#34;chicken&#34;, &#34;Chicken&#34;), (&#34;wing&#34;, &#34;Chicken&#34;), (&#34;fries&#34;, &#34;Sides&#34;), (&#34;drink&#34;, &#34;Drinks&#34;), (&#34;pepsi&#34;, &#34;Drinks&#34;), (&#34;cola&#34;, &#34;Drinks&#34;), (&#34;roll&#34;, &#34;Wraps &amp; Rolls&#34;), (&#34;wrap&#34;, &#34;Wraps &amp; Rolls&#34;), (&#34;dessert&#34;, &#34;Desserts&#34;), (&#34;ice&#34;, &#34;Desserts&#34;), (&#34;sweet&#34;, &#34;Desserts&#34;)):
+        if w in msg:
+            return jsonify(text=&#34;%s %s ke options 👇&#34; % (EMO.get(cat, &#34;🍽️&#34;), cat), items=pack([r for r in rows if r[&#34;cat&#34;] == cat]))
+    words = [w for w in re.findall(r&#34;[a-z]{3,}&#34;, msg)]
+    m = [r for r in rows if any(w in r[&#34;name&#34;].lower() for w in words)]
+    if m:
+        return jsonify(text=&#34;Ye mil gaya 👇&#34;, items=pack(m))
+    if has(&#34;best&#34;, &#34;popular&#34;, &#34;recommend&#34;, &#34;suggest&#34;, &#34;special&#34;, &#34;kya&#34;):
+        return jsonify(text=&#34;Customers ke favourite 🔥&#34;, items=pack([r for r in rows if r[&#34;hot&#34;]]))
+    return jsonify(text=&#34;Mujhe samajh nahi aya 🙂 Aap deals, burger, pizza, price, timing, delivery ya budget ke bare me pooch sakte hain.&#34;, items=pack([r for r in rows if r[&#34;hot&#34;]]))
+
+@app.route(&#34;/api/order&#34;, methods=[&#34;POST&#34;])
+def api_order():
+    d = request.get_json(silent=True) or {}
+    s = S()
+    lines, sub = [], 0
+    for k, qty in (d.get(&#34;items&#34;) or {}).items():
+        k, qty = num(k), num(qty)
+        r = q(&#34;select * from items where id=? and avail=1&#34;, (k,), one=True)
+        if r and 0 &lt; qty &lt;= 50:
+            lines.append({&#34;n&#34;: r[&#34;name&#34;], &#34;p&#34;: r[&#34;price&#34;], &#34;q&#34;: qty})
+            sub += r[&#34;price&#34;] * qty
+    name, phone = str(d.get(&#34;name&#34;, &#34;&#34;))[:60].strip(), str(d.get(&#34;phone&#34;, &#34;&#34;))[:20].strip()
+    typ = d.get(&#34;type&#34;) if d.get(&#34;type&#34;) in (&#34;Delivery&#34;, &#34;Pickup&#34;, &#34;Dine-in&#34;) else &#34;Delivery&#34;
+    addr, note = str(d.get(&#34;address&#34;, &#34;&#34;))[:200].strip(), str(d.get(&#34;note&#34;, &#34;&#34;))[:200].strip()
+    if not lines or not name or not phone:
+        return jsonify(ok=False, error=&#34;Please add food and fill your name and phone number.&#34;)
+    if typ == &#34;Delivery&#34; and not addr:
+        return jsonify(ok=False, error=&#34;Please enter your delivery address.&#34;)
+    dis = int(sub * num(s[&#34;discount&#34;]) / 100 + 0.5)
+    free = num(s[&#34;free_delivery_above&#34;])
+    fee = num(s[&#34;delivery_fee&#34;]) if typ == &#34;Delivery&#34; and not (free &gt; 0 and sub - dis &gt;= free) else 0
+    total = sub - dis + fee
+    cur = db().execute(&#34;insert into orders(created,name,phone,otype,address,note,lines,sub,dis,fee,total) values(?,?,?,?,?,?,?,?,?,?,?)&#34;,
+                       (time.strftime(&#34;%Y-%m-%d %H:%M&#34;), name, phone, typ, addr, note, json.dumps(lines), sub, dis, fee, total))
+    db().commit()
+    oid = cur.lastrowid
+    t = &#34;🍗 *New %s Order #%d*\nName: %s\nPhone: %s\nType: %s\n&#34; % (s[&#34;name&#34;], oid, name, phone, typ)
+    if addr: t += &#34;Address: %s\n&#34; % addr
+    if note: t += &#34;Note: %s\n&#34; % note
+    t += &#34;\n&#34; + &#34;\n&#34;.join(&#34;%d x %s = Rs. %s&#34; % (l[&#34;q&#34;], l[&#34;n&#34;], format(l[&#34;p&#34;] * l[&#34;q&#34;], &#34;,&#34;)) for l in lines)
+    t += &#34;\n\nSubtotal: Rs. %s&#34; % format(sub, &#34;,&#34;)
+    if dis: t += &#34;\nDiscount: -Rs. %s&#34; % format(dis, &#34;,&#34;)
+    if typ == &#34;Delivery&#34;: t += &#34;\nDelivery: &#34; + (&#34;Rs. %d&#34; % fee if fee else &#34;FREE&#34;)
+    t += &#34;\n*TOTAL: Rs. %s*&#34; % format(total, &#34;,&#34;)
+    return jsonify(ok=True, id=oid, total=total, wa=&#34;https://wa.me/%s?text=%s&#34; % (digits(s[&#34;whatsapp&#34;]), quote(t)))
+
+# ---------------- Admin ----------------
+def admin_only(f):
+    @wraps(f)
+    def w(*a, **k):
+        if not session.get(&#34;admin&#34;):
+            if request.path.startswith(&#34;/admin/api&#34;) or request.path == &#34;/admin/upload&#34;:
+                return jsonify(ok=False, error=&#34;login&#34;), 401
+            return redirect(&#34;/admin/login&#34;)
+        return f(*a, **k)
+    return w
+
+@app.route(&#34;/admin/login&#34;, methods=[&#34;GET&#34;, &#34;POST&#34;])
+def login():
+    err = &#34;&#34;
+    if request.method == &#34;POST&#34;:
+        u = q(&#34;select v from settings where k=&#39;admin_user&#39;&#34;, one=True)[&#34;v&#34;]
+        h = q(&#34;select v from settings where k=&#39;admin_hash&#39;&#34;, one=True)[&#34;v&#34;]
+        if request.form.get(&#34;u&#34;) == u and check_password_hash(h, request.form.get(&#34;p&#34;, &#34;&#34;)):
+            session[&#34;admin&#34;] = True
+            return redirect(&#34;/admin&#34;)
+        err = &#34;Wrong username or password.&#34;
+    return render_template(&#34;login.html&#34;, err=err)
+
+@app.route(&#34;/admin/logout&#34;)
+def logout():
+    session.clear()
+    return redirect(&#34;/&#34;)
+
+@app.route(&#34;/admin&#34;)
+@admin_only
+def admin():
+    au = q(&#34;select v from settings where k=&#39;admin_user&#39;&#34;, one=True)[&#34;v&#34;]
+    return render_template(&#34;admin.html&#34;, items=q(&#34;select * from items order by id&#34;), keys=SET_LABELS, au=au, cats=CATS,
+                           media=q(&#34;select * from media order by id desc&#34;))
+
+@app.route(&#34;/admin/api/orders&#34;)
+@admin_only
+def orders_api():
+    out = []
+    for r in q(&#34;select * from orders order by id desc limit 100&#34;):
+        d = dict(r)
+        d[&#34;lines&#34;] = json.loads(r[&#34;lines&#34;])
+        d[&#34;wa&#34;] = digits(r[&#34;phone&#34;])
+        out.append(d)
+    today = time.strftime(&#34;%Y-%m-%d&#34;)
+    return jsonify(orders=out, new=sum(1 for o in out if o[&#34;status&#34;] == &#34;New&#34;),
+                   today=sum(o[&#34;total&#34;] for o in out if o[&#34;created&#34;].startswith(today) and o[&#34;status&#34;] != &#34;Cancelled&#34;))
+
+@app.route(&#34;/admin/api/order/&lt;int:i&gt;/&lt;st&gt;&#34;, methods=[&#34;POST&#34;])
+@admin_only
+def order_status(i, st):
+    if st not in (&#34;New&#34;, &#34;Preparing&#34;, &#34;Ready&#34;, &#34;Done&#34;, &#34;Cancelled&#34;):
+        return jsonify(ok=False)
+    q(&#34;update orders set status=? where id=?&#34;, (st, i))
+    return jsonify(ok=True)
+
+@app.route(&#34;/admin/api/item&#34;, methods=[&#34;POST&#34;])
+@admin_only
+def item_add():
+    d = request.get_json() or {}
+    if not str(d.get(&#34;name&#34;, &#34;&#34;)).strip():
+        return jsonify(ok=False, error=&#34;Please type the item name.&#34;)
+    q(&#34;insert into items(cat,name,descr,price,img) values(?,?,?,?,?)&#34;,
+      (d.get(&#34;cat&#34;) or &#34;Burgers&#34;, d[&#34;name&#34;].strip(), d.get(&#34;descr&#34;, &#34;&#34;), max(0, num(d.get(&#34;price&#34;))), d.get(&#34;img&#34;, &#34;&#34;)))
+    return jsonify(ok=True)
+
+@app.route(&#34;/admin/api/item/&lt;int:i&gt;&#34;, methods=[&#34;POST&#34;, &#34;DELETE&#34;])
+@admin_only
+def item_edit(i):
+    if request.method == &#34;DELETE&#34;:
+        q(&#34;delete from items where id=?&#34;, (i,))
+        return jsonify(ok=True)
+    d = request.get_json() or {}
+    f, v = d.get(&#34;field&#34;), d.get(&#34;value&#34;)
+    if f not in (&#34;name&#34;, &#34;cat&#34;, &#34;descr&#34;, &#34;price&#34;, &#34;img&#34;, &#34;avail&#34;, &#34;hot&#34;):
+        return jsonify(ok=False)
+    if f in (&#34;price&#34;, &#34;avail&#34;, &#34;hot&#34;):
+        v = max(0, num(v))
+    q(&#34;update items set %s=? where id=?&#34; % f, (v, i))
+    return jsonify(ok=True)
+
+@app.route(&#34;/admin/api/bulk&#34;, methods=[&#34;POST&#34;])
+@admin_only
+def bulk():
+    pct = float((request.get_json() or {}).get(&#34;pct&#34;, 0))
+    for r in q(&#34;select id,price from items&#34;):
+        q(&#34;update items set price=? where id=?&#34;, (max(10, int(round(r[&#34;price&#34;] * (1 + pct / 100) / 10) * 10)), r[&#34;id&#34;]))
+    return jsonify(ok=True)
+
+@app.route(&#34;/admin/api/settings&#34;, methods=[&#34;POST&#34;])
+@admin_only
+def settings_save():
+    for k, v in (request.get_json() or {}).items():
+        if k in DEFAULTS:
+            q(&#34;insert or replace into settings values(?,?)&#34;, (k, str(v)[:2000]))
+    return jsonify(ok=True)
+
+@app.route(&#34;/admin/api/password&#34;, methods=[&#34;POST&#34;])
+@admin_only
+def password():
+    d = request.get_json() or {}
+    if len(str(d.get(&#34;user&#34;, &#34;&#34;)).strip()) &lt; 3 or len(str(d.get(&#34;password&#34;, &#34;&#34;))) &lt; 6:
+        return jsonify(ok=False, error=&#34;Username needs 3+ letters and password needs 6+ characters.&#34;)
+    q(&#34;insert or replace into settings values(&#39;admin_user&#39;,?)&#34;, (d[&#34;user&#34;].strip(),))
+    q(&#34;insert or replace into settings values(&#39;admin_hash&#39;,?)&#34;, (generate_password_hash(d[&#34;password&#34;]),))
+    return jsonify(ok=True)
+
+@app.route(&#34;/admin/upload&#34;, methods=[&#34;POST&#34;])
+@admin_only
+def upload():
+    f = request.files.get(&#34;file&#34;)
+    if not f or not f.filename.lower().endswith(MEDIA_EXT[&#34;image&#34;]):
+        return jsonify(ok=False)
+    name = secrets.token_hex(6) + &#34;_&#34; + secure_filename(f.filename)
+    f.save(os.path.join(UPLOADS, name))
+    return jsonify(ok=True, url=&#34;/static/uploads/&#34; + name)
+
+@app.route(&#34;/admin/api/media&#34;, methods=[&#34;POST&#34;])
+@admin_only
+def media_add():
+    f = request.files.get(&#34;file&#34;)
+    title = request.form.get(&#34;title&#34;, &#34;&#34;).strip()[:100]
+    if not f:
+        return jsonify(ok=False, error=&#34;Choose a file first.&#34;)
+    fn = f.filename.lower()
+    kind = next((k for k, ex in MEDIA_EXT.items() if fn.endswith(ex)), None)
+    if not kind:
+        return jsonify(ok=False, error=&#34;Allowed: mp4, webm, mov (video), mp3, wav, ogg, m4a (voice), jpg, png, webp (photo).&#34;)
+    name = secrets.token_hex(6) + &#34;_&#34; + secure_filename(f.filename)
+    f.save(os.path.join(UPLOADS, name))
+    q(&#34;insert into media(kind,title,url,created) values(?,?,?,?)&#34;, (kind, title or f.filename, &#34;/static/uploads/&#34; + name, time.strftime(&#34;%Y-%m-%d&#34;)))
+    return jsonify(ok=True)
+
+@app.route(&#34;/admin/api/media/&lt;int:i&gt;&#34;, methods=[&#34;DELETE&#34;])
+@admin_only
+def media_del(i):
+    r = q(&#34;select url from media where id=?&#34;, (i,), one=True)
+    if r:
+        try:
+            os.remove(os.path.join(UPLOADS, os.path.basename(r[&#34;url&#34;])))
+        except OSError:
+            pass
+        q(&#34;delete from media where id=?&#34;, (i,))
+    return jsonify(ok=True)
+
+# ---------------- Styles ----------------
+CSS = r&#34;&#34;&#34;
+:root{--r:#e11d2e;--r2:#b3121f;--y:#ffc21a;--d:#1d1412;--c:#fffaf3;--m:#7a6a62}
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}
+body{font-family:Poppins,system-ui,sans-serif;background:var(--c);color:var(--d);padding-bottom:80px}
+a{color:inherit;text-decoration:none}.wrap{max-width:1250px;margin:auto;padding:0 18px}
+.tick{background:var(--y);overflow:hidden;white-space:nowrap;font-weight:600;font-size:14px;padding:8px 0}
+.tick div{display:inline-block;padding-left:100%;animation:tk 25s linear infinite}@keyframes tk{to{transform:translateX(-100%)}}
+header{background:#1d1412f2;backdrop-filter:blur(8px);position:sticky;top:0;z-index:50}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:10px;height:70px}
+.logo{font-family:&#39;Bebas Neue&#39;,Impact,sans-serif;font-size:40px;color:var(--y);letter-spacing:2px;display:flex;align-items:baseline;gap:8px;user-select:none}
+.logo small{font-family:Poppins;font-size:10px;color:#fff;letter-spacing:2px}
+nav{display:flex;gap:4px;align-items:center;overflow-x:auto}
+nav a{color:#fff;padding:9px 15px;border-radius:20px;font-size:15px;font-weight:500;white-space:nowrap}nav a:hover{background:#ffffff22}
+.btn{background:var(--r);color:#fff;border:0;padding:14px 28px;border-radius:30px;font:600 16px Poppins,sans-serif;cursor:pointer;display:inline-block;transition:.2s}
+.btn:hover{background:var(--r2);transform:translateY(-2px)}.btn.y{background:var(--y);color:var(--d)}.btn.g{background:#ece4da;color:var(--d)}.btn.sm{padding:7px 15px;font-size:13px}
+.hero{position:relative;min-height:100vh;display:flex;align-items:center;color:#fff;overflow:hidden;background:radial-gradient(circle at 75% 30%,#e11d2e,#1d1412 70%)}
+.hero .bg{position:absolute;inset:-4%;background-size:cover;background-position:center;opacity:0;transition:opacity 1.6s;transform:scale(1)}
+.hero .bg.on{opacity:.62;animation:zm 9s linear forwards}@keyframes zm{to{transform:scale(1.12)}}
+.hero:after{content:&#34;&#34;;position:absolute;inset:0;background:linear-gradient(90deg,#1d1412ee 0%,#1d141255 60%,#1d141222 100%)}
+.hero .wrap{position:relative;z-index:2;padding-top:50px;padding-bottom:70px}
+h1{font-family:&#39;Bebas Neue&#39;,Impact,sans-serif;font-size:clamp(76px,17vw,190px);line-height:.88;letter-spacing:3px;margin:16px 0;text-shadow:0 6px 30px #0008}
+h1 em{font-style:normal;color:var(--y)}
+.lead{max-width:600px;font-size:20px;opacity:.95;margin-bottom:30px}.cta{display:flex;gap:14px;flex-wrap:wrap}
+.cta .btn{font-size:18px;padding:16px 34px}
+.chip{display:inline-block;background:var(--y);color:var(--d);font-weight:700;padding:9px 20px;border-radius:30px;font-size:15px}
+.blink{animation:bl 1.6s ease-in-out infinite}@keyframes bl{50%{opacity:.5;transform:scale(.97)}}
+.stats{display:flex;gap:30px;flex-wrap:wrap;margin-top:44px;font-size:14px}.stats b{display:block;font-size:24px;color:var(--y)}
+.fo{position:absolute;font-size:64px;z-index:2;animation:fl 5s ease-in-out infinite;filter:drop-shadow(0 8px 12px #0007)}
+.fo:nth-of-type(1){right:8%;top:18%}.fo:nth-of-type(2){right:20%;top:55%;animation-delay:1s;font-size:80px}.fo:nth-of-type(3){right:5%;top:72%;animation-delay:2s}
+@keyframes fl{50%{transform:translateY(-22px) rotate(8deg)}}
+.sec{padding:60px 0}.st{font-family:&#39;Bebas Neue&#39;,Impact,sans-serif;font-size:52px;letter-spacing:1px}.sub{color:var(--m);margin:2px 0 26px}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px}
+.cats a{background:#fff;border-radius:20px;padding:22px 8px;text-align:center;font-weight:600;box-shadow:0 6px 22px #1d14120f;transition:.25s}.cats a:hover{background:var(--r);color:#fff;transform:translateY(-6px)}.cats span{display:block;font-size:44px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:20px}
+.card{background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 6px 22px #1d14120f;transition:.25s}.card:hover{transform:translateY(-6px);box-shadow:0 14px 30px #e11d2e30}
+.ph{position:relative;height:190px;background:linear-gradient(135deg,#ffe3a3,#ffb4a2);display:flex;align-items:center;justify-content:center;font-size:62px;overflow:hidden}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:.4s}.card:hover .ph img{transform:scale(1.08)}
+.tag{position:absolute;top:10px;left:10px;background:var(--r);color:#fff;font-size:11px;padding:4px 10px;border-radius:20px;z-index:2}
+.cb{padding:15px}.cb h3{font-size:17px}.cb p{font-size:13px;color:var(--m);margin:4px 0 12px;min-height:36px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}.row strong{color:var(--r);font-size:18px}
+.step{display:inline-flex;align-items:center;gap:8px;background:#fff0ee;border-radius:30px;padding:3px}
+.step button{width:28px;height:28px;border:0;border-radius:50%;background:var(--r);color:#fff;font-size:17px;cursor:pointer}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
+.vc{background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 6px 22px #1d14120f}.vc video,.vc img{width:100%;display:block;background:#000;max-height:320px;object-fit:cover}
+.vc audio{width:100%;margin:18px 0 6px}.vc .cb{padding:12px 16px}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.feat div{background:#fff;border-radius:18px;padding:22px;box-shadow:0 6px 22px #1d14120f}.feat span{font-size:34px}.feat h4{margin:8px 0 4px}.feat p{font-size:13px;color:var(--m)}
+.band{background:var(--r);color:#fff;text-align:center;padding:70px 0}.band h2{font-family:&#39;Bebas Neue&#39;,Impact,sans-serif;font-size:clamp(38px,7vw,76px);letter-spacing:1px}
+.band p{max-width:560px;margin:8px auto 24px}.band .cta{justify-content:center}
+.pg{padding:30px 16px 20px}.in{width:100%;padding:12px 14px;border:2px solid #eadfd3;border-radius:12px;font:inherit;margin:5px 0;background:#fff}.in:focus{outline:0;border-color:var(--r)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0;position:sticky;top:70px;background:var(--c);z-index:20}
+.chips a{background:#fff;border:2px solid #eadfd3;padding:7px 15px;border-radius:30px;font-size:13px;font-weight:600;white-space:nowrap}.chips a:hover{border-color:var(--r);color:var(--r)}
+.cat{font-size:24px;margin:26px 0 14px;scroll-margin-top:130px}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:20px 0}
+.info div{background:#fff;border-radius:18px;padding:20px;box-shadow:0 6px 22px #1d14120f}.info b{display:block;margin-bottom:4px}
+iframe{width:100%;height:380px;border:0;border-radius:20px}
+footer{background:var(--d);color:#fff;text-align:center;padding:36px 16px;margin-top:40px}
+.soc{display:flex;gap:10px;justify-content:center;margin:14px 0}.soc a{width:44px;height:44px;border-radius:50%;background:#ffffff1f;display:flex;align-items:center;justify-content:center;font-size:20px}.soc img{width:22px}
+.fl{position:fixed;right:14px;bottom:92px;display:flex;flex-direction:column;gap:10px;z-index:70}
+.fl a,.fl button{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:25px;box-shadow:0 6px 16px #0004;border:0;cursor:pointer}.fl img{width:28px}
+#bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:80;background:var(--d);color:#fff;border-radius:40px;padding:12px 22px;display:none;gap:18px;align-items:center;width:min(92vw,460px);justify-content:space-between;cursor:pointer;box-shadow:0 10px 30px #0006}
+#bar b{background:var(--y);color:var(--d);border-radius:50%;padding:2px 9px;margin-right:8px}
+.ov{position:fixed;inset:0;background:#000a;z-index:90;display:none;align-items:flex-end;justify-content:center}.ov.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px}
+.li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #f0e8df;font-size:14px}.li span:first-child{flex:1}
+.sr{display:flex;justify-content:space-between;padding:4px 0;font-size:14px}.sr.g{color:#1a8f3c}.sr.t{font-weight:700;font-size:18px;border-top:2px solid #eee;margin-top:6px;padding-top:8px}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.opts label{flex:1;text-align:center;background:#fff0ee;padding:9px;border-radius:12px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.mut{color:var(--m);padding:14px 0}.center{text-align:center}
+#ai{position:fixed;right:14px;bottom:92px;width:min(94vw,360px);height:min(70vh,500px);background:#fff;border-radius:22px;box-shadow:0 14px 44px #0006;z-index:95;display:none;flex-direction:column;overflow:hidden}
+#ai.on{display:flex}#ai .hd{background:var(--r);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;font-weight:700}
+#am{flex:1;overflow:auto;padding:12px;background:#fff7ef}.m{max-width:85%;padding:9px 13px;border-radius:16px;margin:6px 0;font-size:14px;white-space:pre-wrap}
+.m.b{background:#fff;box-shadow:0 2px 8px #0001}.m.u{background:var(--r);color:#fff;margin-left:auto}
+.m .ai-i{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;border-top:1px solid #eee;padding-top:6px}
+#ai form{display:flex;gap:6px;padding:10px;border-top:1px solid #eee}#ai input{flex:1;border:2px solid #eadfd3;border-radius:20px;padding:9px 13px;font:inherit;min-width:0}
+#ai form button{border:0;border-radius:50%;width:40px;height:40px;background:var(--y);cursor:pointer;font-size:17px}
+.adm{max-width:1000px;margin:auto;padding:16px}.tabs{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}.tabs a{padding:9px 18px;border-radius:30px;background:#ece4da;font-weight:600;cursor:pointer}.tabs a.on{background:var(--r);color:#fff}
+.pane{display:none}.oc,.arow,.box{background:#fff;border-radius:16px;padding:14px;margin:10px 0;box-shadow:0 4px 16px #1d14120d}.oc{border-left:6px solid #bbb}.oc.sNew{border-color:var(--r)}.oc.sDone{border-color:#1a8f3c}.oc.sPreparing,.oc.sReady{border-color:var(--y)}
+.pill{background:#eee;border-radius:20px;padding:3px 12px;font-size:12px;font-weight:700}.oc ul{margin:8px 0 8px 20px;font-size:14px}.oc .btn{margin:3px}
+.arow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.arow .in{margin:0;flex:1 1 150px}.arow .pr{flex:0 0 110px;font-weight:700;color:var(--r)}.arow .wide{flex:1 1 100%}
+.arow label{font-size:13px}#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#1a8f3c;color:#fff;padding:10px 22px;border-radius:30px;opacity:0;transition:.3s;z-index:99}
+&#34;&#34;&#34;
+
+# ---------------- Templates ----------------
+T = {}
+T[&#34;base.html&#34;] = r&#34;&#34;&#34;&lt;!doctype html&gt;&lt;html lang=&#34;en&#34;&gt;&lt;head&gt;&lt;meta charset=&#34;utf-8&#34;&gt;&lt;meta name=&#34;viewport&#34; content=&#34;width=device-width,initial-scale=1&#34;&gt;
+&lt;title&gt;{% block title %}{{ s.name }} - Fast Food{% endblock %}&lt;/title&gt;
+&lt;link href=&#34;https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Poppins:wght@400;500;600;700&amp;display=swap&#34; rel=&#34;stylesheet&#34;&gt;
+&lt;style&gt;{{ css|safe }}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+{% if s.banner %}&lt;div class=&#34;tick&#34;&gt;&lt;div&gt;{{ s.banner }} &amp;nbsp;&amp;nbsp;•&amp;nbsp;&amp;nbsp; {{ s.banner }} &amp;nbsp;&amp;nbsp;•&amp;nbsp;&amp;nbsp; {{ s.banner }}&lt;/div&gt;&lt;/div&gt;{% endif %}
+&lt;header&gt;&lt;div class=&#34;wrap nav&#34;&gt;&lt;a class=&#34;logo&#34; id=&#34;logo&#34; href=&#34;/&#34;&gt;🍗 {{ s.name }} &lt;small&gt;FAST FOOD&lt;/small&gt;&lt;/a&gt;
+&lt;nav&gt;&lt;a href=&#34;/&#34;&gt;Home&lt;/a&gt;&lt;a href=&#34;/menu&#34;&gt;Menu&lt;/a&gt;&lt;a href=&#34;/deals&#34;&gt;Deals&lt;/a&gt;&lt;a href=&#34;/catalog&#34;&gt;Videos&lt;/a&gt;&lt;a href=&#34;/visit&#34;&gt;Visit Us&lt;/a&gt;&lt;a href=&#34;#&#34; class=&#34;btn sm&#34; onclick=&#34;openCart();return false&#34;&gt;🛒 Order&lt;/a&gt;&lt;/nav&gt;&lt;/div&gt;&lt;/header&gt;
+{% block body %}{% endblock %}
+&lt;footer&gt;&lt;h2 class=&#34;st&#34; style=&#34;color:var(--y)&#34;&gt;{{ s.name }}&lt;/h2&gt;&lt;p&gt;{{ s.tagline }}&lt;/p&gt;&lt;p style=&#34;opacity:.7;font-size:13px;margin-top:6px&#34;&gt;📍 {{ s.address }} &amp;nbsp;|&amp;nbsp; 🕒 {{ s.hours }}&lt;/p&gt;
+&lt;div class=&#34;soc&#34;&gt;&lt;a href=&#34;tel:{{ s.phone }}&#34; title=&#34;Call&#34;&gt;📞&lt;/a&gt;&lt;a href=&#34;https://wa.me/{{ wa }}&#34; target=&#34;_blank&#34; title=&#34;WhatsApp&#34;&gt;&lt;img src=&#34;https://cdn.simpleicons.org/whatsapp/ffffff&#34; alt=&#34;WhatsApp&#34;&gt;&lt;/a&gt;&lt;a href=&#34;{{ maps }}&#34; target=&#34;_blank&#34; title=&#34;Map&#34;&gt;&lt;img src=&#34;https://cdn.simpleicons.org/googlemaps/ffffff&#34; alt=&#34;Map&#34;&gt;&lt;/a&gt;
+{% if s.instagram %}&lt;a href=&#34;{{ s.instagram }}&#34; target=&#34;_blank&#34; title=&#34;Instagram&#34;&gt;&lt;img src=&#34;https://cdn.simpleicons.org/instagram/ffffff&#34; alt=&#34;Instagram&#34;&gt;&lt;/a&gt;{% endif %}
+{% if s.tiktok %}&lt;a href=&#34;{{ s.tiktok }}&#34; target=&#34;_blank&#34; title=&#34;TikTok&#34;&gt;&lt;img src=&#34;https://cdn.simpleicons.org/tiktok/ffffff&#34; alt=&#34;TikTok&#34;&gt;&lt;/a&gt;{% endif %}
+{% if s.facebook %}&lt;a href=&#34;{{ s.facebook }}&#34; target=&#34;_blank&#34; title=&#34;Facebook&#34;&gt;&lt;img src=&#34;https://cdn.simpleicons.org/facebook/ffffff&#34; alt=&#34;Facebook&#34;&gt;&lt;/a&gt;{% endif %}&lt;/div&gt;
+&lt;p style=&#34;opacity:.5;font-size:12px&#34;&gt;© {{ s.name }}. All rights reserved.&lt;/p&gt;&lt;/footer&gt;
+
+&lt;div class=&#34;fl&#34;&gt;&lt;button onclick=&#34;$(&#39;ai&#39;).classList.toggle(&#39;on&#39;)&#34; style=&#34;background:var(--y)&#34; title=&#34;AI Assistant&#34;&gt;🤖&lt;/button&gt;&lt;a href=&#34;https://wa.me/{{ wa }}&#34; target=&#34;_blank&#34; style=&#34;background:#25d366&#34;&gt;&lt;img src=&#34;https://cdn.simpleicons.org/whatsapp/ffffff&#34; alt=&#34;WhatsApp&#34;&gt;&lt;/a&gt;&lt;a href=&#34;tel:{{ s.phone }}&#34; style=&#34;background:var(--r);color:#fff&#34;&gt;📞&lt;/a&gt;&lt;/div&gt;
+&lt;div id=&#34;bar&#34; onclick=&#34;openCart()&#34;&gt;&lt;span&gt;&lt;b id=&#34;bn&#34;&gt;0&lt;/b&gt;View cart&lt;/span&gt;&lt;strong id=&#34;bt&#34;&gt;&lt;/strong&gt;&lt;/div&gt;
+
+&lt;div id=&#34;ai&#34;&gt;&lt;div class=&#34;hd&#34;&gt;&lt;span&gt;🤖 {{ s.name }} AI Assistant&lt;/span&gt;&lt;span style=&#34;cursor:pointer&#34; onclick=&#34;$(&#39;ai&#39;).classList.remove(&#39;on&#39;)&#34;&gt;✕&lt;/span&gt;&lt;/div&gt;
+&lt;div id=&#34;am&#34;&gt;&lt;/div&gt;&lt;form onsubmit=&#34;return sendAI(event)&#34;&gt;&lt;input id=&#34;aq&#34; placeholder=&#34;Type or tap 🎤 and speak...&#34; autocomplete=&#34;off&#34;&gt;&lt;button type=&#34;button&#34; onclick=&#34;mic()&#34; id=&#34;mb&#34; title=&#34;Speak&#34;&gt;🎤&lt;/button&gt;&lt;button type=&#34;submit&#34;&gt;➤&lt;/button&gt;&lt;/form&gt;&lt;/div&gt;
+
+&lt;div class=&#34;ov&#34; id=&#34;ov&#34; onclick=&#34;if(event.target===this)closeCart()&#34;&gt;&lt;div class=&#34;sheet&#34;&gt;
+&lt;div class=&#34;row&#34;&gt;&lt;h3&gt;🛒 Your Order&lt;/h3&gt;&lt;button class=&#34;btn sm g&#34; onclick=&#34;closeCart()&#34;&gt;✕&lt;/button&gt;&lt;/div&gt;
+&lt;div id=&#34;items&#34;&gt;&lt;/div&gt;&lt;div id=&#34;sum&#34;&gt;&lt;/div&gt;
+&lt;form id=&#34;of&#34; onsubmit=&#34;return false&#34;&gt;&lt;div class=&#34;opts&#34;&gt;
+&lt;label&gt;&lt;input type=&#34;radio&#34; name=&#34;otype&#34; value=&#34;Delivery&#34; checked onchange=&#34;draw()&#34;&gt; 🚴 Delivery&lt;/label&gt;
+&lt;label&gt;&lt;input type=&#34;radio&#34; name=&#34;otype&#34; value=&#34;Pickup&#34; onchange=&#34;draw()&#34;&gt; 🛍️ Pickup&lt;/label&gt;
+&lt;label&gt;&lt;input type=&#34;radio&#34; name=&#34;otype&#34; value=&#34;Dine-in&#34; onchange=&#34;draw()&#34;&gt; 🍽️ Dine-in&lt;/label&gt;&lt;/div&gt;
+&lt;input class=&#34;in&#34; name=&#34;name&#34; placeholder=&#34;Your name&#34;&gt;&lt;input class=&#34;in&#34; name=&#34;phone&#34; type=&#34;tel&#34; placeholder=&#34;Phone number&#34;&gt;
+&lt;input class=&#34;in&#34; name=&#34;address&#34; id=&#34;addr&#34; placeholder=&#34;Delivery address&#34;&gt;&lt;input class=&#34;in&#34; name=&#34;note&#34; placeholder=&#34;Note (optional)&#34;&gt;
+&lt;button class=&#34;btn&#34; style=&#34;width:100%;margin-top:8px&#34; onclick=&#34;place()&#34;&gt;✅ Place Order&lt;/button&gt;&lt;/form&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&#34;ov&#34; id=&#34;dn&#34; onclick=&#34;if(event.target===this)this.classList.remove(&#39;on&#39;)&#34;&gt;&lt;div class=&#34;sheet center&#34; id=&#34;dnb&#34;&gt;&lt;/div&gt;&lt;/div&gt;
+
+&lt;script&gt;
+const MENU={{ menu_json()|safe }};
+const SET={disc:{{ s.discount|int }},fee:{{ s.delivery_fee|int }},free:{{ s.free_delivery_above|int }}};
+let cart=JSON.parse(localStorage.getItem(&#39;zfc_cart&#39;)||&#39;{}&#39;);
+const $=id=&gt;document.getElementById(id);
+const esc=t=&gt;String(t).replace(/[&amp;&lt;&gt;&#34;]/g,c=&gt;({&#39;&amp;&#39;:&#39;&amp;amp;&#39;,&#39;&lt;&#39;:&#39;&amp;lt;&#39;,&#39;&gt;&#39;:&#39;&amp;gt;&#39;,&#39;&#34;&#39;:&#39;&amp;quot;&#39;}[c]));
+const type=()=&gt;document.querySelector(&#39;input[name=otype]:checked&#39;).value;
+function save(){localStorage.setItem(&#39;zfc_cart&#39;,JSON.stringify(cart));draw()}
+function chg(id,d){cart[id]=(cart[id]||0)+d;if(cart[id]&lt;=0)delete cart[id];save()}
+function calc(){let sub=0,n=0;for(const id in cart){if(!MENU[id]){delete cart[id];continue}sub+=MENU[id].p*cart[id];n+=cart[id]}
+ const dis=Math.round(sub*SET.disc/100);const fee=(sub&amp;&amp;type()===&#39;Delivery&#39;&amp;&amp;!(SET.free&gt;0&amp;&amp;sub-dis&gt;=SET.free))?SET.fee:0;return{sub,n,dis,fee,tot:sub-dis+fee}}
+function stepper(id){return `&lt;span class=&#34;step&#34;&gt;&lt;button onclick=&#34;chg(${id},-1)&#34;&gt;−&lt;/button&gt;&lt;b&gt;${cart[id]}&lt;/b&gt;&lt;button onclick=&#34;chg(${id},1)&#34;&gt;+&lt;/button&gt;&lt;/span&gt;`}
+function draw(){
+ document.querySelectorAll(&#39;.add&#39;).forEach(e=&gt;{const id=e.dataset.id;e.innerHTML=cart[id]?stepper(id):`&lt;button class=&#34;btn sm&#34; onclick=&#34;chg(${id},1)&#34;&gt;Add +&lt;/button&gt;`});
+ const c=calc(),t=type();$(&#39;addr&#39;).style.display=t===&#39;Delivery&#39;?&#39;&#39;:&#39;none&#39;;
+ $(&#39;bar&#39;).style.display=c.n?&#39;flex&#39;:&#39;none&#39;;$(&#39;bn&#39;).textContent=c.n;$(&#39;bt&#39;).textContent=&#39;Rs. &#39;+c.tot.toLocaleString();
+ let h=&#39;&#39;;for(const id in cart)h+=`&lt;div class=&#34;li&#34;&gt;&lt;span&gt;${esc(MENU[id].n)}&lt;/span&gt;${stepper(id)}&lt;em style=&#34;font-style:normal;min-width:70px;text-align:right&#34;&gt;Rs. ${(MENU[id].p*cart[id]).toLocaleString()}&lt;/em&gt;&lt;/div&gt;`;
+ $(&#39;items&#39;).innerHTML=h||&#39;&lt;p class=&#34;mut&#34;&gt;Your cart is empty. Add something tasty from the menu!&lt;/p&gt;&#39;;
+ $(&#39;sum&#39;).innerHTML=c.n?`&lt;div class=&#34;sr&#34;&gt;&lt;span&gt;Subtotal&lt;/span&gt;&lt;span&gt;Rs. ${c.sub.toLocaleString()}&lt;/span&gt;&lt;/div&gt;${c.dis?`&lt;div class=&#34;sr g&#34;&gt;&lt;span&gt;Discount (${SET.disc}%)&lt;/span&gt;&lt;span&gt;- Rs. ${c.dis.toLocaleString()}&lt;/span&gt;&lt;/div&gt;`:&#39;&#39;}${t===&#39;Delivery&#39;?`&lt;div class=&#34;sr&#34;&gt;&lt;span&gt;Delivery&lt;/span&gt;&lt;span&gt;${c.fee?&#39;Rs. &#39;+c.fee:&#39;FREE&#39;}&lt;/span&gt;&lt;/div&gt;`:&#39;&#39;}&lt;div class=&#34;sr t&#34;&gt;&lt;span&gt;Total&lt;/span&gt;&lt;span&gt;Rs. ${c.tot.toLocaleString()}&lt;/span&gt;&lt;/div&gt;`:&#39;&#39;;
+ document.querySelectorAll(&#39;.ai-add&#39;).forEach(e=&gt;{e.textContent=cart[e.dataset.id]?&#39;✓ Added (&#39;+cart[e.dataset.id]+&#39;)&#39;:&#39;Add +&#39;});
+}
+function openCart(){$(&#39;ov&#39;).classList.add(&#39;on&#39;)}function closeCart(){$(&#39;ov&#39;).classList.remove(&#39;on&#39;)}
+async function place(){
+ const c=calc();if(!c.n)return alert(&#39;Your cart is empty.&#39;);const f=$(&#39;of&#39;);
+ const d={items:cart,name:f.name.value.trim(),phone:f.phone.value.trim(),type:type(),address:f.address.value.trim(),note:f.note.value.trim()};
+ if(!d.name||!d.phone)return alert(&#39;Please enter your name and phone number.&#39;);
+ if(d.type===&#39;Delivery&#39;&amp;&amp;!d.address)return alert(&#39;Please enter your delivery address.&#39;);
+ const r=await fetch(&#39;/api/order&#39;,{method:&#39;POST&#39;,headers:{&#39;Content-Type&#39;:&#39;application/json&#39;},body:JSON.stringify(d)});const j=await r.json();
+ if(!j.ok)return alert(j.error||&#39;Something went wrong. Please try again.&#39;);
+ cart={};save();closeCart();
+ $(&#39;dnb&#39;).innerHTML=`&lt;div style=&#34;font-size:60px&#34;&gt;🎉&lt;/div&gt;&lt;h2&gt;Order #${j.id} received!&lt;/h2&gt;&lt;p class=&#34;mut&#34;&gt;Total: Rs. ${j.total.toLocaleString()}&lt;br&gt;Tap the button below to send your order on WhatsApp so we can confirm it right away.&lt;/p&gt;&lt;a class=&#34;btn y&#34; href=&#34;${j.wa}&#34; target=&#34;_blank&#34;&gt;💬 Send on WhatsApp&lt;/a&gt;`;
+ $(&#39;dn&#39;).classList.add(&#39;on&#39;);
+}
+/* ---- AI assistant ---- */
+let spoke=false;
+function bot(t,items){const m=document.createElement(&#39;div&#39;);m.className=&#39;m b&#39;;m.textContent=t;
+ (items||[]).forEach(i=&gt;{const r=document.createElement(&#39;div&#39;);r.className=&#39;ai-i&#39;;r.innerHTML=`&lt;span&gt;${esc(i.n)}&lt;br&gt;&lt;b style=&#34;color:var(--r)&#34;&gt;Rs. ${i.p.toLocaleString()}&lt;/b&gt;&lt;/span&gt;&lt;button class=&#34;btn sm ai-add&#34; data-id=&#34;${i.id}&#34; onclick=&#34;chg(${i.id},1)&#34;&gt;Add +&lt;/button&gt;`;m.appendChild(r)});
+ $(&#39;am&#39;).appendChild(m);$(&#39;am&#39;).scrollTop=1e9;draw();
+ if(spoke&amp;&amp;window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}}
+function you(t){const m=document.createElement(&#39;div&#39;);m.className=&#39;m u&#39;;m.textContent=t;$(&#39;am&#39;).appendChild(m);$(&#39;am&#39;).scrollTop=1e9}
+async function ask(t){you(t);try{const r=await fetch(&#39;/api/ai&#39;,{method:&#39;POST&#39;,headers:{&#39;Content-Type&#39;:&#39;application/json&#39;},body:JSON.stringify({msg:t})});const j=await r.json();bot(j.text,j.items)}catch(e){bot(&#39;Connection problem, please try again.&#39;)}}
+function sendAI(e){e.preventDefault();const v=$(&#39;aq&#39;).value.trim();if(v){$(&#39;aq&#39;).value=&#39;&#39;;spoke=false;ask(v)}return false}
+function mic(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert(&#39;Voice is not supported in this browser. Please use Chrome.&#39;);
+ const r=new SR();r.lang=&#39;en-US&#39;;r.onstart=()=&gt;$(&#39;mb&#39;).textContent=&#39;🔴&#39;;r.onend=()=&gt;$(&#39;mb&#39;).textContent=&#39;🎤&#39;;
+ r.onresult=e=&gt;{const t=e.results[0][0].transcript;spoke=true;ask(t)};r.start()}
+bot(&#39;Assalam o Alaikum! 👋 Main aap ka AI assistant hoon. Deals, burger, pizza, price ya budget pooch lein. 🎤 se bol bhi sakte hain.&#39;);
+let n=0,tm;$(&#39;logo&#39;).addEventListener(&#39;click&#39;,e=&gt;{e.preventDefault();n++;clearTimeout(tm);if(n&gt;=5){location.href=&#39;/admin&#39;;return}tm=setTimeout(()=&gt;{if(n&lt;5)location.href=&#39;/&#39;;n=0},650)});
+draw();
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;&#34;&#34;&#34;
+
+T[&#34;macros.html&#34;] = r&#34;&#34;&#34;{% macro card(i) %}
+&lt;div class=&#34;card&#34; data-name=&#34;{{ i.name|lower }}&#34;&gt;&lt;div class=&#34;ph&#34;&gt;&lt;span&gt;{{ EMO.get(i.cat, &#39;🍽️&#39;) }}&lt;/span&gt;
+{% if i.img %}&lt;img src=&#34;{{ i.img }}&#34; alt=&#34;{{ i.name }}&#34; loading=&#34;lazy&#34; onerror=&#34;this.remove()&#34;&gt;{% endif %}{% if i.hot %}&lt;b class=&#34;tag&#34;&gt;🔥 Popular&lt;/b&gt;{% endif %}&lt;/div&gt;
+&lt;div class=&#34;cb&#34;&gt;&lt;h3&gt;{{ i.name }}&lt;/h3&gt;&lt;p&gt;{{ i.descr }}&lt;/p&gt;&lt;div class=&#34;row&#34;&gt;&lt;strong&gt;Rs. {{ &#39;{:,}&#39;.format(i.price) }}&lt;/strong&gt;&lt;span class=&#34;add&#34; data-id=&#34;{{ i.id }}&#34;&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+{% endmacro %}
+{% macro vid(m) %}
+&lt;div class=&#34;vc&#34;&gt;{% if m.kind == &#39;video&#39; %}&lt;video src=&#34;{{ m.url }}&#34; controls playsinline preload=&#34;metadata&#34;&gt;&lt;/video&gt;
+{% elif m.kind == &#39;audio&#39; %}&lt;div style=&#34;font-size:54px;text-align:center;padding-top:20px&#34;&gt;🎙️&lt;/div&gt;&lt;audio src=&#34;{{ m.url }}&#34; controls&gt;&lt;/audio&gt;
+{% else %}&lt;img src=&#34;{{ m.url }}&#34; alt=&#34;{{ m.title }}&#34; loading=&#34;lazy&#34;&gt;{% endif %}&lt;div class=&#34;cb&#34;&gt;&lt;h3&gt;{{ m.title }}&lt;/h3&gt;&lt;/div&gt;&lt;/div&gt;
+{% endmacro %}&#34;&#34;&#34;
+
+T[&#34;home.html&#34;] = r&#34;&#34;&#34;{% extends &#34;base.html&#34; %}{% from &#34;macros.html&#34; import card, vid with context %}
+{% block body %}
+&lt;section class=&#34;hero&#34;&gt;
+{% for u in imgs %}&lt;div class=&#34;bg{{ &#39; on&#39; if loop.first }}&#34; style=&#34;background-image:url(&#39;{{ u }}&#39;)&#34;&gt;&lt;/div&gt;{% endfor %}
+&lt;span class=&#34;fo&#34;&gt;🍔&lt;/span&gt;&lt;span class=&#34;fo&#34;&gt;🍕&lt;/span&gt;&lt;span class=&#34;fo&#34;&gt;🍟&lt;/span&gt;
+&lt;div class=&#34;wrap&#34;&gt;&lt;span class=&#34;chip blink&#34;&gt;{% if s.discount|int &gt; 0 %}🔥 {{ s.discount }}% OFF on every order today!{% else %}🔥 Fresh, hot and crispy{% endif %}&lt;/span&gt;
+&lt;h1&gt;{{ s.hero_title }}&lt;br&gt;&lt;em&gt;{{ s.name }}&lt;/em&gt;&lt;/h1&gt;&lt;p class=&#34;lead&#34;&gt;{{ s.tagline }}. Order online in 30 seconds, or come and eat with us.&lt;/p&gt;
+&lt;div class=&#34;cta&#34;&gt;&lt;a class=&#34;btn y&#34; href=&#34;/menu&#34;&gt;🍔 Order Now&lt;/a&gt;&lt;a class=&#34;btn&#34; href=&#34;/deals&#34;&gt;🎁 Hot Deals&lt;/a&gt;&lt;a class=&#34;btn g&#34; href=&#34;/catalog&#34;&gt;🎬 Watch Videos&lt;/a&gt;&lt;/div&gt;
+&lt;div class=&#34;stats&#34;&gt;&lt;div&gt;&lt;b&gt;Fresh&lt;/b&gt;cooked on order&lt;/div&gt;&lt;div&gt;&lt;b&gt;Fast&lt;/b&gt;delivery to your door&lt;/div&gt;&lt;div&gt;&lt;b&gt;Hot&lt;/b&gt;served crispy&lt;/div&gt;&lt;div&gt;&lt;b&gt;Dine-in&lt;/b&gt;family seating&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;
+
+&lt;section class=&#34;sec wrap&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;What are you craving?&lt;/h2&gt;&lt;p class=&#34;sub&#34;&gt;Tap a category to see the menu.&lt;/p&gt;&lt;div class=&#34;cats&#34;&gt;
+{% for c in [&#39;Deals&#39;,&#39;Burgers&#39;,&#39;Chicken&#39;,&#39;Pizza&#39;,&#39;Wraps &amp; Rolls&#39;,&#39;Sides&#39;,&#39;Drinks&#39;,&#39;Desserts&#39;] %}&lt;a href=&#34;/{{ &#39;deals&#39; if c == &#39;Deals&#39; else &#39;menu&#39; }}&#34;&gt;&lt;span&gt;{{ EMO[c] }}&lt;/span&gt;{{ c }}&lt;/a&gt;{% endfor %}&lt;/div&gt;&lt;/section&gt;
+
+{% if deals %}&lt;section class=&#34;sec wrap&#34; style=&#34;padding-top:0&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;🎁 Hot Deals&lt;/h2&gt;&lt;p class=&#34;sub&#34;&gt;More food, less money. Pick a deal and tap Add.&lt;/p&gt;&lt;div class=&#34;grid&#34;&gt;{% for i in deals %}{{ card(i) }}{% endfor %}&lt;/div&gt;
+&lt;p class=&#34;center&#34; style=&#34;margin-top:22px&#34;&gt;&lt;a class=&#34;btn&#34; href=&#34;/deals&#34;&gt;See all deals&lt;/a&gt;&lt;/p&gt;&lt;/section&gt;{% endif %}
+{% if vids %}&lt;section class=&#34;sec wrap&#34; style=&#34;padding-top:0&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;🎬 Watch &amp; Taste&lt;/h2&gt;&lt;p class=&#34;sub&#34;&gt;Our latest videos.&lt;/p&gt;&lt;div class=&#34;vgrid&#34;&gt;{% for m in vids %}{{ vid(m) }}{% endfor %}&lt;/div&gt;
+&lt;p class=&#34;center&#34; style=&#34;margin-top:22px&#34;&gt;&lt;a class=&#34;btn&#34; href=&#34;/catalog&#34;&gt;Full catalog&lt;/a&gt;&lt;/p&gt;&lt;/section&gt;{% endif %}
+{% if hot %}&lt;section class=&#34;sec wrap&#34; style=&#34;padding-top:0&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;🔥 Most Loved&lt;/h2&gt;&lt;p class=&#34;sub&#34;&gt;What our customers order again and again.&lt;/p&gt;&lt;div class=&#34;grid&#34;&gt;{% for i in hot %}{{ card(i) }}{% endfor %}&lt;/div&gt;
+&lt;p class=&#34;center&#34; style=&#34;margin-top:22px&#34;&gt;&lt;a class=&#34;btn&#34; href=&#34;/menu&#34;&gt;View full menu&lt;/a&gt;&lt;/p&gt;&lt;/section&gt;{% endif %}
+&lt;section class=&#34;sec wrap&#34; style=&#34;padding-top:0&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;Why {{ s.name }}?&lt;/h2&gt;&lt;p class=&#34;sub&#34;&gt;Simple promise: good food, quick service.&lt;/p&gt;&lt;div class=&#34;feat&#34;&gt;
+&lt;div&gt;&lt;span&gt;🍗&lt;/span&gt;&lt;h4&gt;Crispy every time&lt;/h4&gt;&lt;p&gt;Fresh chicken, our own spice mix, fried to order.&lt;/p&gt;&lt;/div&gt;
+&lt;div&gt;&lt;span&gt;🚴&lt;/span&gt;&lt;h4&gt;Fast delivery&lt;/h4&gt;&lt;p&gt;Hot food at your door. Free delivery on big orders.&lt;/p&gt;&lt;/div&gt;
+&lt;div&gt;&lt;span&gt;💰&lt;/span&gt;&lt;h4&gt;Deals that save&lt;/h4&gt;&lt;p&gt;Combos and family boxes priced to share.&lt;/p&gt;&lt;/div&gt;
+&lt;div&gt;&lt;span&gt;🤖&lt;/span&gt;&lt;h4&gt;AI helper&lt;/h4&gt;&lt;p&gt;Tell our assistant your budget and it picks the food.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;
+&lt;section class=&#34;band&#34;&gt;&lt;div class=&#34;wrap&#34;&gt;&lt;h2&gt;Come hungry. Leave happy. 😋&lt;/h2&gt;&lt;p&gt;Nothing beats a crispy zinger eaten hot at the table. Bring your friends and family, we have a seat for you.&lt;/p&gt;
+&lt;div class=&#34;cta&#34;&gt;&lt;a class=&#34;btn y&#34; href=&#34;/visit&#34;&gt;📍 Get Directions&lt;/a&gt;&lt;a class=&#34;btn&#34; style=&#34;background:#fff;color:var(--r)&#34; href=&#34;tel:{{ s.phone }}&#34;&gt;📞 Call Now&lt;/a&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;
+&lt;script&gt;const bgs=document.querySelectorAll(&#39;.hero .bg&#39;);let k=0;if(bgs.length&gt;1)setInterval(()=&gt;{bgs[k].classList.remove(&#39;on&#39;);k=(k+1)%bgs.length;bgs[k].classList.add(&#39;on&#39;)},5000);&lt;/script&gt;
+{% endblock %}&#34;&#34;&#34;
+
+T[&#34;menu.html&#34;] = r&#34;&#34;&#34;{% extends &#34;base.html&#34; %}{% from &#34;macros.html&#34; import card with context %}
+{% block title %}{{ title }} - {{ s.name }}{% endblock %}
+{% block body %}&lt;section class=&#34;wrap pg&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;{{ title }}&lt;/h2&gt;
+&lt;input class=&#34;in&#34; placeholder=&#34;🔍 Search burgers, pizza, fries...&#34; oninput=&#34;flt(this.value)&#34;&gt;
+&lt;div class=&#34;chips&#34;&gt;{% for c, rows in groups %}&lt;a href=&#34;#c{{ loop.index }}&#34;&gt;{{ EMO.get(c, &#39;🍽️&#39;) }} {{ c }}&lt;/a&gt;{% endfor %}&lt;/div&gt;
+{% for c, rows in groups %}&lt;h3 class=&#34;cat&#34; id=&#34;c{{ loop.index }}&#34;&gt;{{ EMO.get(c, &#39;🍽️&#39;) }} {{ c }}&lt;/h3&gt;&lt;div class=&#34;grid&#34;&gt;{% for i in rows %}{{ card(i) }}{% endfor %}&lt;/div&gt;{% endfor %}
+{% if not groups %}&lt;p class=&#34;mut&#34;&gt;Nothing here yet. Please check back soon.&lt;/p&gt;{% endif %}&lt;/section&gt;
+&lt;script&gt;function flt(v){v=v.toLowerCase();document.querySelectorAll(&#39;.grid&#39;).forEach(g=&gt;{let n=0;g.querySelectorAll(&#39;.card&#39;).forEach(c=&gt;{const m=c.textContent.toLowerCase().includes(v);c.style.display=m?&#39;&#39;:&#39;none&#39;;n+=m?1:0});g.style.display=g.previousElementSibling.style.display=n?&#39;&#39;:&#39;none&#39;})}&lt;/script&gt;
+{% endblock %}&#34;&#34;&#34;
+
+T[&#34;catalog.html&#34;] = r&#34;&#34;&#34;{% extends &#34;base.html&#34; %}{% from &#34;macros.html&#34; import vid with context %}{% block title %}Catalog - {{ s.name }}{% endblock %}
+{% block body %}&lt;section class=&#34;wrap pg&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;🎬 Our Catalog&lt;/h2&gt;&lt;p class=&#34;sub&#34;&gt;Videos, voice messages and photos from {{ s.name }}.&lt;/p&gt;
+&lt;div class=&#34;vgrid&#34;&gt;{% for m in media %}{{ vid(m) }}{% endfor %}&lt;/div&gt;
+{% if not media %}&lt;p class=&#34;mut&#34;&gt;No videos yet. Please check back soon.&lt;/p&gt;{% endif %}&lt;/section&gt;{% endblock %}&#34;&#34;&#34;
+
+T[&#34;visit.html&#34;] = r&#34;&#34;&#34;{% extends &#34;base.html&#34; %}{% block title %}Visit Us - {{ s.name }}{% endblock %}
+{% block body %}&lt;section class=&#34;wrap pg&#34;&gt;&lt;h2 class=&#34;st&#34;&gt;📍 Come Visit {{ s.name }}&lt;/h2&gt;&lt;p class=&#34;sub&#34;&gt;Fresh food is better when it comes straight from the kitchen to your table.&lt;/p&gt;
+&lt;div class=&#34;info&#34;&gt;&lt;div&gt;&lt;b&gt;📍 Address&lt;/b&gt;{{ s.address }}&lt;/div&gt;&lt;div&gt;&lt;b&gt;🕒 Hours&lt;/b&gt;{{ s.hours }}&lt;/div&gt;&lt;div&gt;&lt;b&gt;📞 Call us&lt;/b&gt;&lt;a href=&#34;tel:{{ s.phone }}&#34;&gt;{{ s.phone }}&lt;/a&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;💬 WhatsApp&lt;/b&gt;&lt;a href=&#34;https://wa.me/{{ wa }}&#34; target=&#34;_blank&#34;&gt;{{ s.whatsapp }}&lt;/a&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&#34;cta&#34; style=&#34;margin-bottom:20px&#34;&gt;&lt;a class=&#34;btn&#34; href=&#34;{{ maps }}&#34; target=&#34;_blank&#34;&gt;🧭 Get Directions&lt;/a&gt;&lt;a class=&#34;btn y&#34; href=&#34;tel:{{ s.phone }}&#34;&gt;📞 Call to reserve a table&lt;/a&gt;&lt;a class=&#34;btn g&#34; href=&#34;/menu&#34;&gt;🍔 See the menu&lt;/a&gt;&lt;/div&gt;
+&lt;iframe src=&#34;{{ embed }}&#34; loading=&#34;lazy&#34; title=&#34;Map&#34;&gt;&lt;/iframe&gt;
+&lt;div class=&#34;feat&#34; style=&#34;margin-top:24px&#34;&gt;&lt;div&gt;&lt;span&gt;👨‍👩‍👧&lt;/span&gt;&lt;h4&gt;Family friendly&lt;/h4&gt;&lt;p&gt;Comfortable seating for groups and families.&lt;/p&gt;&lt;/div&gt;&lt;div&gt;&lt;span&gt;🔥&lt;/span&gt;&lt;h4&gt;Straight from the fryer&lt;/h4&gt;&lt;p&gt;Eat it at the hottest and crispiest.&lt;/p&gt;&lt;/div&gt;&lt;div&gt;&lt;span&gt;🎁&lt;/span&gt;&lt;h4&gt;Dine-in discounts&lt;/h4&gt;&lt;p&gt;Ask our team about today&#39;s offer.&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;{% endblock %}&#34;&#34;&#34;
+
+T[&#34;login.html&#34;] = r&#34;&#34;&#34;&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&#34;utf-8&#34;&gt;&lt;meta name=&#34;viewport&#34; content=&#34;width=device-width,initial-scale=1&#34;&gt;&lt;title&gt;Admin Login&lt;/title&gt;
+&lt;link href=&#34;https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&amp;display=swap&#34; rel=&#34;stylesheet&#34;&gt;&lt;style&gt;{{ css|safe }}&lt;/style&gt;&lt;/head&gt;
+&lt;body style=&#34;display:flex;min-height:100vh;align-items:center;justify-content:center;background:var(--d)&#34;&gt;&lt;form method=&#34;post&#34; class=&#34;box&#34; style=&#34;width:min(92vw,360px);padding:26px&#34;&gt;
+&lt;h2&gt;🔐 Admin Login&lt;/h2&gt;&lt;p class=&#34;mut&#34; style=&#34;padding:6px 0&#34;&gt;{{ s.name }} control panel&lt;/p&gt;
+{% if err %}&lt;p style=&#34;color:var(--r);font-weight:600&#34;&gt;{{ err }}&lt;/p&gt;{% endif %}
+&lt;input class=&#34;in&#34; name=&#34;u&#34; placeholder=&#34;Username&#34; required&gt;&lt;input class=&#34;in&#34; name=&#34;p&#34; type=&#34;password&#34; placeholder=&#34;Password&#34; required&gt;
+&lt;button class=&#34;btn&#34; style=&#34;width:100%;margin-top:8px&#34;&gt;Login&lt;/button&gt;&lt;p class=&#34;center&#34; style=&#34;margin-top:12px&#34;&gt;&lt;a href=&#34;/&#34;&gt;Back to website&lt;/a&gt;&lt;/p&gt;&lt;/form&gt;&lt;/body&gt;&lt;/html&gt;&#34;&#34;&#34;
+
+T[&#34;admin.html&#34;] = r&#34;&#34;&#34;&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&#34;utf-8&#34;&gt;&lt;meta name=&#34;viewport&#34; content=&#34;width=device-width,initial-scale=1&#34;&gt;&lt;title&gt;{{ s.name }} Admin&lt;/title&gt;
+&lt;link href=&#34;https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap&#34; rel=&#34;stylesheet&#34;&gt;&lt;style&gt;{{ css|safe }}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+&lt;div id=&#34;toast&#34;&gt;Saved ✓&lt;/div&gt;
+&lt;div class=&#34;adm&#34;&gt;&lt;div class=&#34;row&#34;&gt;&lt;h2&gt;🍗 {{ s.name }} Admin&lt;/h2&gt;&lt;span&gt;&lt;a class=&#34;btn sm g&#34; href=&#34;/&#34; target=&#34;_blank&#34;&gt;View site&lt;/a&gt; &lt;a class=&#34;btn sm&#34; href=&#34;/admin/logout&#34;&gt;Logout&lt;/a&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&#34;tabs&#34;&gt;&lt;a data-t=&#34;1&#34; class=&#34;on&#34; onclick=&#34;tab(1)&#34;&gt;📦 Orders&lt;/a&gt;&lt;a data-t=&#34;2&#34; onclick=&#34;tab(2)&#34;&gt;💰 Menu and Rates&lt;/a&gt;&lt;a data-t=&#34;5&#34; onclick=&#34;tab(5)&#34;&gt;🎬 Catalog&lt;/a&gt;&lt;a data-t=&#34;3&#34; onclick=&#34;tab(3)&#34;&gt;⚙️ Settings&lt;/a&gt;&lt;a data-t=&#34;4&#34; onclick=&#34;tab(4)&#34;&gt;🔐 Security&lt;/a&gt;&lt;/div&gt;
+
+&lt;div class=&#34;pane&#34; id=&#34;t1&#34; style=&#34;display:block&#34;&gt;&lt;div class=&#34;box&#34; id=&#34;st&#34;&gt;Loading...&lt;/div&gt;&lt;div id=&#34;ol&#34;&gt;&lt;/div&gt;&lt;/div&gt;
+
+&lt;div class=&#34;pane&#34; id=&#34;t2&#34;&gt;
+&lt;div class=&#34;box&#34;&gt;&lt;b&gt;Change ALL prices at once&lt;/b&gt;&lt;p class=&#34;mut&#34; style=&#34;padding:4px 0&#34;&gt;Example: type 10 to raise every price by 10%, or -5 to lower by 5%.&lt;/p&gt;
+&lt;div class=&#34;row&#34;&gt;&lt;input class=&#34;in&#34; id=&#34;pct&#34; type=&#34;number&#34; step=&#34;any&#34; placeholder=&#34;Percent, e.g. 10&#34; style=&#34;max-width:200px&#34;&gt;&lt;button class=&#34;btn sm&#34; onclick=&#34;bulk()&#34;&gt;Apply to all prices&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&#34;box&#34;&gt;&lt;b&gt;➕ Add a new item&lt;/b&gt;&lt;div class=&#34;arow&#34; style=&#34;box-shadow:none;padding:8px 0&#34;&gt;
+&lt;input class=&#34;in&#34; id=&#34;n_name&#34; placeholder=&#34;Item name&#34;&gt;&lt;input class=&#34;in pr&#34; id=&#34;n_price&#34; type=&#34;number&#34; placeholder=&#34;Price&#34;&gt;
+&lt;input class=&#34;in&#34; id=&#34;n_cat&#34; list=&#34;cl&#34; placeholder=&#34;Category&#34;&gt;&lt;input class=&#34;in wide&#34; id=&#34;n_descr&#34; placeholder=&#34;Short description&#34;&gt;
+&lt;input class=&#34;in&#34; id=&#34;imnew&#34; placeholder=&#34;Photo link (or upload)&#34;&gt;
+&lt;label class=&#34;btn sm g&#34;&gt;📷 Upload&lt;input type=&#34;file&#34; hidden accept=&#34;image/*&#34; onchange=&#34;upl(this,&#39;new&#39;)&#34;&gt;&lt;/label&gt;&lt;button class=&#34;btn sm&#34; onclick=&#34;addItem()&#34;&gt;Add item&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;datalist id=&#34;cl&#34;&gt;{% for c in cats %}&lt;option value=&#34;{{ c }}&#34;&gt;{% endfor %}&lt;/datalist&gt;
+&lt;p class=&#34;mut&#34;&gt;Change any box below and it saves by itself. Untick &#34;On menu&#34; to hide an item.&lt;/p&gt;
+{% for i in items %}&lt;div class=&#34;arow&#34;&gt;&lt;input class=&#34;in&#34; value=&#34;{{ i.name }}&#34; onchange=&#34;up({{ i.id }},&#39;name&#39;,this.value)&#34;&gt;
+&lt;input class=&#34;in pr&#34; type=&#34;number&#34; value=&#34;{{ i.price }}&#34; onchange=&#34;up({{ i.id }},&#39;price&#39;,this.value)&#34; title=&#34;Price in Rs.&#34;&gt;
+&lt;input class=&#34;in&#34; list=&#34;cl&#34; value=&#34;{{ i.cat }}&#34; onchange=&#34;up({{ i.id }},&#39;cat&#39;,this.value)&#34;&gt;
+&lt;input class=&#34;in wide&#34; value=&#34;{{ i.descr }}&#34; onchange=&#34;up({{ i.id }},&#39;descr&#39;,this.value)&#34;&gt;
+&lt;input class=&#34;in&#34; id=&#34;im{{ i.id }}&#34; value=&#34;{{ i.img }}&#34; placeholder=&#34;Photo link&#34; onchange=&#34;up({{ i.id }},&#39;img&#39;,this.value)&#34;&gt;
+&lt;label class=&#34;btn sm g&#34;&gt;📷&lt;input type=&#34;file&#34; hidden accept=&#34;image/*&#34; onchange=&#34;upl(this,{{ i.id }})&#34;&gt;&lt;/label&gt;
+&lt;label&gt;&lt;input type=&#34;checkbox&#34; {{ &#39;checked&#39; if i.avail }} onchange=&#34;up({{ i.id }},&#39;avail&#39;,this.checked?1:0)&#34;&gt; On menu&lt;/label&gt;
+&lt;label&gt;&lt;input type=&#34;checkbox&#34; {{ &#39;checked&#39; if i.hot }} onchange=&#34;up({{ i.id }},&#39;hot&#39;,this.checked?1:0)&#34;&gt; Popular&lt;/label&gt;
+&lt;button class=&#34;btn sm g&#34; onclick=&#34;del({{ i.id }},this)&#34;&gt;🗑️&lt;/button&gt;&lt;/div&gt;{% endfor %}&lt;/div&gt;
+
+&lt;div class=&#34;pane&#34; id=&#34;t5&#34;&gt;&lt;div class=&#34;box&#34;&gt;&lt;b&gt;🎬 Upload video / voice / photo&lt;/b&gt;
+&lt;p class=&#34;mut&#34; style=&#34;padding:4px 0&#34;&gt;Video: mp4, webm, mov. Voice: mp3, wav, ogg, m4a. Photo: jpg, png, webp. (max 100 MB)&lt;/p&gt;
+&lt;input class=&#34;in&#34; id=&#34;mt&#34; placeholder=&#34;Title (e.g. Zinger Burger Ad)&#34;&gt;&lt;input class=&#34;in&#34; id=&#34;mf&#34; type=&#34;file&#34; accept=&#34;video/*,audio/*,image/*&#34;&gt;
+&lt;button class=&#34;btn&#34; style=&#34;margin-top:8px&#34; id=&#34;mu&#34; onclick=&#34;addMedia()&#34;&gt;⬆️ Upload&lt;/button&gt;&lt;/div&gt;
+{% for m in media %}&lt;div class=&#34;arow&#34;&gt;&lt;span style=&#34;font-size:26px&#34;&gt;{{ &#39;🎬&#39; if m.kind == &#39;video&#39; else &#39;🎙️&#39; if m.kind == &#39;audio&#39; else &#39;🖼️&#39; }}&lt;/span&gt;&lt;b style=&#34;flex:1&#34;&gt;{{ m.title }}&lt;/b&gt;&lt;a class=&#34;btn sm g&#34; href=&#34;{{ m.url }}&#34; target=&#34;_blank&#34;&gt;Open&lt;/a&gt;&lt;button class=&#34;btn sm g&#34; onclick=&#34;delM({{ m.id }},this)&#34;&gt;🗑️ Delete&lt;/button&gt;&lt;/div&gt;{% endfor %}
+{% if not media %}&lt;p class=&#34;mut&#34;&gt;Nothing uploaded yet.&lt;/p&gt;{% endif %}&lt;/div&gt;
+
+&lt;div class=&#34;pane&#34; id=&#34;t3&#34;&gt;&lt;div class=&#34;box&#34;&gt;{% for k, label in keys %}&lt;label style=&#34;font-size:13px;font-weight:600&#34;&gt;{{ label }}&lt;/label&gt;&lt;input class=&#34;in&#34; data-k=&#34;{{ k }}&#34; value=&#34;{{ s[k] }}&#34;&gt;{% endfor %}
+&lt;button class=&#34;btn&#34; style=&#34;margin-top:10px&#34; onclick=&#34;saveSet()&#34;&gt;Save settings&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+
+&lt;div class=&#34;pane&#34; id=&#34;t4&#34;&gt;&lt;div class=&#34;box&#34;&gt;&lt;b&gt;Change admin username and password&lt;/b&gt;&lt;input class=&#34;in&#34; id=&#34;au&#34; value=&#34;{{ au }}&#34; placeholder=&#34;New username&#34;&gt;&lt;input class=&#34;in&#34; id=&#34;ap&#34; type=&#34;password&#34; placeholder=&#34;New password (6+ characters)&#34;&gt;
+&lt;button class=&#34;btn&#34; onclick=&#34;savePw()&#34;&gt;Save login&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+
+&lt;script&gt;
+const $=id=&gt;document.getElementById(id);
+const esc=t=&gt;String(t).replace(/[&amp;&lt;&gt;&#34;]/g,c=&gt;({&#39;&amp;&#39;:&#39;&amp;amp;&#39;,&#39;&lt;&#39;:&#39;&amp;lt;&#39;,&#39;&gt;&#39;:&#39;&amp;gt;&#39;,&#39;&#34;&#39;:&#39;&amp;quot;&#39;}[c]));
+function tab(n){document.querySelectorAll(&#39;.pane&#39;).forEach(p=&gt;p.style.display=p.id===&#39;t&#39;+n?&#39;block&#39;:&#39;none&#39;);document.querySelectorAll(&#39;.tabs a&#39;).forEach(a=&gt;a.classList.toggle(&#39;on&#39;,a.dataset.t==n))}
+function toast(m){const t=$(&#39;toast&#39;);t.textContent=m;t.style.opacity=1;setTimeout(()=&gt;t.style.opacity=0,1400)}
+async function api(u,m,d){const r=await fetch(u,{method:m||&#39;POST&#39;,headers:{&#39;Content-Type&#39;:&#39;application/json&#39;},body:d?JSON.stringify(d):undefined});if(r.status==401)location=&#39;/admin/login&#39;;return r.json()}
+async function up(id,f,v){await api(&#39;/admin/api/item/&#39;+id,&#39;POST&#39;,{field:f,value:v});toast(&#39;Saved ✓&#39;)}
+async function del(id,b){if(confirm(&#39;Delete this item?&#39;)){await api(&#39;/admin/api/item/&#39;+id,&#39;DELETE&#39;);b.closest(&#39;.arow&#39;).remove()}}
+async function addItem(){const d={name:$(&#39;n_name&#39;).value,cat:$(&#39;n_cat&#39;).value,price:$(&#39;n_price&#39;).value,descr:$(&#39;n_descr&#39;).value,img:$(&#39;imnew&#39;).value};const j=await api(&#39;/admin/api/item&#39;,&#39;POST&#39;,d);if(j.ok)location.reload();else alert(j.error||&#39;Error&#39;)}
+async function bulk(){const p=parseFloat($(&#39;pct&#39;).value);if(!p)return alert(&#39;Type a percent first.&#39;);if(confirm(&#39;Change ALL prices by &#39;+p+&#39;% ?&#39;)){await api(&#39;/admin/api/bulk&#39;,&#39;POST&#39;,{pct:p});location.reload()}}
+async function upl(el,id){const fd=new FormData();fd.append(&#39;file&#39;,el.files[0]);const r=await fetch(&#39;/admin/upload&#39;,{method:&#39;POST&#39;,body:fd});const j=await r.json();if(!j.ok)return alert(&#39;Upload failed. Please use a jpg, png or webp photo.&#39;);$(&#39;im&#39;+id).value=j.url;if(id!==&#39;new&#39;)up(id,&#39;img&#39;,j.url)}
+async function addMedia(){const f=$(&#39;mf&#39;).files[0];if(!f)return alert(&#39;Choose a file first.&#39;);const fd=new FormData();fd.append(&#39;file&#39;,f);fd.append(&#39;title&#39;,$(&#39;mt&#39;).value);$(&#39;mu&#39;).textContent=&#39;Uploading... please wait&#39;;
+ const r=await fetch(&#39;/admin/api/media&#39;,{method:&#39;POST&#39;,body:fd});let j;try{j=await r.json()}catch(e){j={ok:false,error:&#39;Upload failed (file too big?)&#39;}}
+ if(j.ok){location.reload()}else{$(&#39;mu&#39;).textContent=&#39;⬆️ Upload&#39;;alert(j.error||&#39;Error&#39;)}}
+async function delM(id,b){if(confirm(&#39;Delete this file?&#39;)){await api(&#39;/admin/api/media/&#39;+id,&#39;DELETE&#39;);b.closest(&#39;.arow&#39;).remove()}}
+async function saveSet(){const d={};document.querySelectorAll(&#39;[data-k]&#39;).forEach(e=&gt;d[e.dataset.k]=e.value);await api(&#39;/admin/api/settings&#39;,&#39;POST&#39;,d);toast(&#39;Settings saved ✓&#39;)}
+async function savePw(){const j=await api(&#39;/admin/api/password&#39;,&#39;POST&#39;,{user:$(&#39;au&#39;).value,password:$(&#39;ap&#39;).value});alert(j.ok?&#39;Saved. Use the new login next time.&#39;:j.error)}
+async function setS(id,s){await api(&#39;/admin/api/order/&#39;+id+&#39;/&#39;+s);load()}
+let last=0,first=true;
+function beep(){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=&gt;o.stop(),400)}catch(e){}}
+async function load(){
+ const r=await fetch(&#39;/admin/api/orders&#39;);if(r.status==401)return location=&#39;/admin/login&#39;;const j=await r.json();
+ const mx=j.orders.length?j.orders[0].id:0;if(!first&amp;&amp;mx&gt;last)beep();last=mx;first=false;
+ $(&#39;st&#39;).innerHTML=`🆕 New orders: &lt;b&gt;${j.new}&lt;/b&gt; &amp;nbsp;&amp;nbsp; 💰 Today&#39;s sales: &lt;b&gt;Rs. ${j.today.toLocaleString()}&lt;/b&gt;`;
+ $(&#39;ol&#39;).innerHTML=j.orders.map(o=&gt;`&lt;div class=&#34;oc s${o.status}&#34;&gt;&lt;div class=&#34;row&#34;&gt;&lt;b&gt;#${o.id} - ${esc(o.name)}&lt;/b&gt;&lt;span class=&#34;pill&#34;&gt;${o.status}&lt;/span&gt;&lt;/div&gt;&lt;small&gt;${o.created} | ${o.otype} | ${esc(o.phone)}&lt;/small&gt;${o.address?`&lt;div&gt;📍 ${esc(o.address)}&lt;/div&gt;`:&#39;&#39;}&lt;ul&gt;${o.lines.map(l=&gt;`&lt;li&gt;${l.q} x ${esc(l.n)} - Rs. ${(l.p*l.q).toLocaleString()}&lt;/li&gt;`).join(&#39;&#39;)}&lt;/ul&gt;${o.note?`&lt;div&gt;📝 ${esc(o.note)}&lt;/div&gt;`:&#39;&#39;}&lt;div class=&#34;row&#34; style=&#34;flex-wrap:wrap&#34;&gt;&lt;b&gt;Total: Rs. ${o.total.toLocaleString()}&lt;/b&gt;&lt;span&gt;${[&#39;Preparing&#39;,&#39;Ready&#39;,&#39;Done&#39;,&#39;Cancelled&#39;].map(s=&gt;`&lt;button class=&#34;btn sm ${s==o.status?&#39;y&#39;:&#39;g&#39;}&#34; onclick=&#34;setS(${o.id},&#39;${s}&#39;)&#34;&gt;${s}&lt;/button&gt;`).join(&#39;&#39;)}&lt;/span&gt;&lt;/div&gt;&lt;a class=&#34;btn sm&#34; href=&#34;https://wa.me/${o.wa}&#34; target=&#34;_blank&#34;&gt;💬 WhatsApp customer&lt;/a&gt;&lt;/div&gt;`).join(&#39;&#39;)||&#39;&lt;p class=&#34;mut&#34;&gt;No orders yet. They will appear here by themselves.&lt;/p&gt;&#39;;
+}
+load();setInterval(load,15000);
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;&#34;&#34;&#34;
+
+app.jinja_env.loader = DictLoader(T)
+
+if __name__ == &#34;__main__&#34;:
+    print(&#34;ZFC website running at http://127.0.0.1:5000  (admin: tap the logo 5 times, or open /admin)&#34;)
+    app.run(debug=True)
+</code></pre>
+
+</body></html>
